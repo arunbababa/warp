@@ -780,7 +780,9 @@ pub fn run() -> Result<()> {
 
     // Ensure feature flags are initialized before parsing command-line arguments.
     features::init_feature_flags();
-    if let Some(args) = warp_cli::local_control::ControlArgs::from_control_mode_env() {
+    if !ChannelState::is_offline_terminal()
+        && let Some(args) = warp_cli::local_control::ControlArgs::from_control_mode_env()
+    {
         #[cfg(windows)]
         warp_util::windows::attach_to_parent_console();
         warp_cli::local_control::run_and_exit(args);
@@ -793,7 +795,8 @@ pub fn run() -> Result<()> {
     // ignore `--server-root-url` / `--ws-server-url` / `--session-sharing-server-url` (and their
     // `WARP_*` env-var equivalents) so shipped builds can't be redirected away from their
     // baked-in server URLs. See `Channel::allows_server_url_overrides`.
-    if ChannelState::channel().allows_server_url_overrides() {
+    if !ChannelState::is_offline_terminal() && ChannelState::channel().allows_server_url_overrides()
+    {
         if let Some(url) = args.server_root_url()
             && let Err(e) = ChannelState::override_server_root_url(url.to_owned())
         {
@@ -814,6 +817,15 @@ pub fn run() -> Result<()> {
     }
 
     if let Some(command) = args.command() {
+        if ChannelState::is_offline_terminal() {
+            #[cfg(all(feature = "local_tty", unix))]
+            if let warp_cli::Command::Worker(worker @ warp_cli::WorkerCommand::TerminalServer(_)) =
+                command
+            {
+                return run_worker_command(worker);
+            }
+            anyhow::bail!("Only local terminal sessions are available in this build");
+        }
         #[cfg(windows)]
         if command.prints_to_stdout() {
             // We attach a console to ensure that all standard output gets printed correctly.
@@ -887,7 +899,11 @@ pub fn run() -> Result<()> {
         return Ok(());
     }
 
-    let api_key = args.api_key().cloned();
+    let api_key = if ChannelState::is_offline_terminal() {
+        None
+    } else {
+        args.api_key().cloned()
+    };
     run_internal(LaunchMode::App {
         args: args.into_app_args(),
         api_key,
@@ -1590,7 +1606,9 @@ pub(crate) fn initialize_app(
     // Daemon auth arrives through the client handshake, so avoid platform keychains that may
     // require an interactive unlock prompt. Other headless modes still use secure storage for
     // persisted login and BYO provider credentials.
-    if matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. }) {
+    if ChannelState::is_offline_terminal()
+        || matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. })
+    {
         warpui_extras::secure_storage::register_unavailable(ctx);
     } else {
         // Register an implementation of the secure storage service.
@@ -1627,6 +1645,9 @@ pub(crate) fn initialize_app(
     }
 
     let (auth_state, pending_api_key) = match launch_mode.auth_initialization() {
+        _ if ChannelState::is_offline_terminal() => {
+            (AuthState::initialize_for_credential_validation(ctx), None)
+        }
         AuthInitialization::Persisted => (AuthState::initialize(ctx), None),
         AuthInitialization::PendingApiKey(api_key) => (
             AuthState::initialize_for_credential_validation(ctx),
@@ -2119,7 +2140,7 @@ pub(crate) fn initialize_app(
                 crash_recovery.on_frame_drawn(window_id, ctx);
             });
         })
-    } else {
+    } else if !ChannelState::is_offline_terminal() {
         // If the app was opened while logged out, record an event for measuring new users.
         // This is sent immediately in case they quit the app on the signup screen.
         send_telemetry_sync_from_app_ctx!(TelemetryEvent::LoggedOutStartup, ctx);
@@ -2770,7 +2791,7 @@ pub(crate) fn initialize_app(
     });
 
     #[cfg(not(target_family = "wasm"))]
-    if launch_mode.should_start_local_http_server() {
+    if launch_mode.should_start_local_http_server() && !ChannelState::is_offline_terminal() {
         ctx.add_singleton_model(move |ctx| {
             let routers = vec![
                 app_installation_detection::make_router(),

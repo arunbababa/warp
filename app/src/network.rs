@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use warp_core::channel::ChannelState;
 use warp_util::sync::Condition;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
@@ -30,6 +31,12 @@ pub struct NetworkStatus {
 
 impl NetworkStatus {
     pub fn new() -> Self {
+        if ChannelState::is_offline_terminal() {
+            return Self {
+                status: NetworkStatusKind::Offline,
+                pending_reconnect: Some(Condition::new()),
+            };
+        }
         Self {
             status: NetworkStatusKind::Online,
             pending_reconnect: None,
@@ -47,6 +54,9 @@ impl NetworkStatus {
     }
 
     pub fn reachability_changed(&mut self, reachable: bool, ctx: &mut ModelContext<Self>) {
+        if ChannelState::is_offline_terminal() {
+            return;
+        }
         let old_status = self.status;
         let new_status = if reachable {
             NetworkStatusKind::Online

@@ -404,6 +404,12 @@ impl Client {
 
     /// Core request execution logic shared by all platforms.
     async fn execute_inner(&self, request: Request) -> reqwest::Result<Response> {
+        #[cfg(not(target_family = "wasm"))]
+        if ChannelState::is_offline_terminal() {
+            let mut response = http::Response::new("Offline terminal");
+            *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+            return Ok(Response(response.into()));
+        }
         let Request {
             wrapped: request,
             serialized_payload,
@@ -534,6 +540,9 @@ impl<'a> RequestBuilder<'a> {
     /// Sends the request to the endpoint, which is assumed to be a streaming server-sent-events
     /// endpoint, and returns a corresponding `EventSource`.
     pub fn eventsource(self) -> EventSourceStream {
+        if ChannelState::is_offline_terminal() {
+            return Box::pin(futures::stream::empty());
+        }
         let prevent_sleep_reason = self.prevent_sleep_reason;
         cfg_if::cfg_if! {
             if #[cfg(target_family = "wasm")] {

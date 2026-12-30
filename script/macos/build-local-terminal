@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+export CARGO_PROFILE_DEV_DEBUG=0
+cargo build --locked --bin warp-oss -p warp --target-dir "$PWD/target" --no-default-features \
+  --features osc_hyperlinks,shell_selector,ligatures,rect_selection,minimalist_ui,command_correction_key,validate_autosuggestions,clear_autosuggestion_on_escape,classic_completions,inline_history_menu,new_tab_styling,vertical_tabs,tab_configs,grouped_tabs,pinned_tabs,directory_tab_colors,native_shell_completions,history_search_ranking_v2

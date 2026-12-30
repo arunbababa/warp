@@ -27,6 +27,7 @@ lazy_static! {
 #[derive(Debug)]
 pub struct ChannelState {
     channel: Channel,
+    offline_terminal: bool,
 
     /// The set of additional features to enable (on top of default-enabled ones).
     additional_features: HashSet<FeatureFlag>,
@@ -40,6 +41,7 @@ impl ChannelState {
         let app_id = AppId::new("dev", "warp", "WarpOss");
         Self {
             channel,
+            offline_terminal: false,
             additional_features: Default::default(),
             config: ChannelConfig {
                 app_id,
@@ -67,9 +69,42 @@ impl ChannelState {
         }
         Self {
             channel,
+            offline_terminal: false,
             additional_features: Default::default(),
             config,
         }
+    }
+
+    pub fn offline_terminal() -> Self {
+        let mut state = Self::new(
+            Channel::Oss,
+            ChannelConfig {
+                app_id: AppId::new("dev", "warp", "WarpLocalTerminal"),
+                logfile_name: "warp-local-terminal.log".into(),
+                server_config: WarpServerConfig {
+                    server_root_url: "https://127.0.0.1:0".into(),
+                    rtc_server_url: "wss://127.0.0.1:0/graphql/v2".into(),
+                    prewarmed_sandbox_control_url: None,
+                    session_sharing_server_url: None,
+                    firebase_auth_api_key: "".into(),
+                    iap_config: None,
+                },
+                oz_config: OzConfig {
+                    oz_root_url: "https://127.0.0.1:0".into(),
+                    workload_audience_url: None,
+                },
+                telemetry_config: None,
+                autoupdate_config: None,
+                crash_reporting_config: None,
+                mcp_static_config: None,
+            },
+        );
+        state.offline_terminal = true;
+        state.with_additional_features(&[FeatureFlag::SkipFirebaseAnonymousUser])
+    }
+
+    pub fn is_offline_terminal() -> bool {
+        CHANNEL_STATE.lock().offline_terminal
     }
 
     pub fn with_additional_features(mut self, overrides: &[FeatureFlag]) -> Self {

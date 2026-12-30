@@ -1,0 +1,5 @@
+(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*") (with message "TerminalLocalOnly"))
+(deny network-bind (local ip "*:*") (with message "TerminalLocalOnly"))
+(deny mach-lookup (global-name "com.apple.mDNSResponder") (with message "TerminalLocalOnly"))
